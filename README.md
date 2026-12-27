@@ -1,6 +1,6 @@
 # MetaBot
 
-MetaBot is a Discord community bot with a Windows desktop control panel. Configure it in the panel and keep it online with the included Wispbyte or Railway worker. Both use the same Cloudflare database and file storage.
+MetaBot is a Discord community bot with a Windows desktop control panel. Configure it in the panel and keep it online with the included Railway worker. Both use the same Cloudflare database and file storage.
 
 ![MetaBot animated banner](docs/metabot-banner.gif)
 
@@ -23,15 +23,15 @@ MetaBot is a Discord community bot with a Windows desktop control panel. Configu
 | Moderation | Use the GUI to kick or ban a member by Discord ID and reason. The configured administrator cannot be kicked or banned by this bot. |
 | Blocked words | Delete messages that match configured blocked words. Repeated violations can lead to an automatic ban after five strikes. |
 | Bot anti-spam | Check server messages from bots for mass mentions, mention floods, rapid bursts, and repeated messages. The bot attempts a ban and alerts the configured administrator. It cannot see private DMs. |
-| Control panel and storage | View connection status and live logs, check database usage, export/import a JSON backup, and share saved settings with the hosted worker. |
+| Control panel and storage | View connection status and live logs, check database usage, export/import a JSON backup, and share saved settings with the Railway worker. |
 
 The Windows desktop panel has these tabs: **Overview, GIF Commands, Chat, Link Send, Drag Permissions, Tickets, Voice, Greetings, Leveling, Counting, Birthdays, Notifications, Movies, Auto Roles, Moderation, Word Block,** and **Live Logs**. Use **All Controls** to jump to a tab. The Overview also has database usage and backup export/import controls.
 
-## How GUI and the hosted worker stay in sync
+## How GUI and Railway stay in sync
 
-The GUI saves feature settings to the shared Cloudflare database and R2 bucket. The hosted worker reads those same settings about every 10 seconds. Custom slash commands saved in the GUI are also registered with Discord by the connected bot. Keep the same `BOT_CONTROL_ID`, encryption key, D1 database, R2 bucket, and Discord token in both environments.
+The GUI saves feature settings to the shared Cloudflare database and R2 bucket. Railway reads those same settings about every 10 seconds. Custom slash commands saved in the GUI are also registered with Discord by the connected bot. Keep the same `BOT_CONTROL_ID`, encryption key, D1 database, R2 bucket, and Discord token in both environments.
 
-The code is grouped by feature under `features/`: chat, tickets, birthdays, temporary voice, member moves, anti-spam, leaderboard images, help pages, custom slash commands, blocked words, and shared logs each have their own module. `runtime/moderator.py` connects these modules to Discord events and coordinates the shared runtime used by both the GUI and hosted workers.
+The code is grouped by feature under `features/`: chat, tickets, birthdays, temporary voice, member moves, anti-spam, leaderboard images, help pages, custom slash commands, blocked words, and shared logs each have their own module. `runtime/moderator.py` connects these modules to Discord events and coordinates the shared runtime used by both the GUI and Railway.
 
 ## Every Discord command
 
@@ -86,7 +86,7 @@ These are buttons and forms in Discord, not slash commands:
 5. Select **Save / update command**.
 6. In Discord, run `/kiss` or `/slap` and choose the member when Discord asks for a target.
 
-Use only lowercase letters, numbers, `_`, or `-` in command names (up to 32 characters). Add at least one `http://` or `https://` GIF URL. The bot cycles through the saved GIFs in shuffled order. Discord may take a few seconds to show a new command; the hosted worker syncs saved settings within about 10 seconds.
+Use only lowercase letters, numbers, `_`, or `-` in command names (up to 32 characters). Add at least one `http://` or `https://` GIF URL. The bot cycles through the saved GIFs in shuffled order. Discord may take a few seconds to show a new command; the Railway worker syncs saved settings within about 10 seconds.
 
 Ticket and birthday flows use buttons posted in the channels configured by the server admin: **Create Ticket** and **Add Birthday**. Temporary voice rooms also show owner control buttons. These are interactive buttons, not slash commands.
 
@@ -99,7 +99,7 @@ Configured ticket staff can DM the bot `start` or `star` to get their support ra
 - A Discord application and bot token.
 - A Cloudflare account with a D1 database and a private R2 bucket.
 - Node.js and npm only if you want to create Cloudflare resources with Wrangler.
-- A Wispbyte or Railway account if you want to host the always-on worker.
+- A Railway account only if you want to host the always-on worker.
 
 ## 1. Create and invite a Discord bot
 
@@ -157,7 +157,7 @@ R2_ACCESS_KEY_ID=your_r2_access_key_id
 R2_SECRET_ACCESS_KEY=your_r2_secret_access_key
 ```
 
-Use the same account, database, bucket, and keys on Wispbyte or Railway. If you create a new database, replace the `database_id` in `cloudflare/wrangler.toml` with its ID too if you plan to use the optional Wrangler commands. If you change either resource name, update its name in that file as well.
+Use the same account, database, bucket, and keys on Railway. If you create a new database, replace the `database_id` in `cloudflare/wrangler.toml` with its ID too if you plan to use the optional Wrangler commands. If you change either resource name, update its name in that file as well.
 
 **Optional:** If you prefer the terminal, the `cloudflare` folder has Wrangler commands. Run `npm install` and `npx wrangler login` there, then `npm run d1:create` and `npm run r2:create`. The bot creates its D1 tables automatically, so `npm run d1:init` is not needed for a normal setup.
 
@@ -198,7 +198,7 @@ Generate a Fernet key once, then copy its output to `BOT_ENCRYPTION_KEY`:
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Use the same `BOT_CONTROL_ID`, `BOT_ENCRYPTION_KEY`, D1 database, R2 bucket, and Discord token on the desktop and Wispbyte. Keep the encryption key safe: saved data and backups need it to be read.
+Use the same `BOT_CONTROL_ID`, `BOT_ENCRYPTION_KEY`, D1 database, R2 bucket, and Discord token on the desktop and Railway. Keep the encryption key safe: saved data and backups need it to be read.
 
 Start the desktop control panel:
 
@@ -208,20 +208,9 @@ python bot.py
 
 Connect the bot, choose your server, and save settings in the tabs. Add at least one ticket staff member in **Tickets** before users can open tickets. Ticket staff are configured in the panel, not in `.env`.
 
-The root `bot.py` starts the Windows desktop panel. `python -m workers.wispbyte` starts the headless worker on Wispbyte; `python -m workers.railway` starts the equivalent Railway worker.
+The root `bot.py` starts the Windows desktop panel. `python -m workers.railway` starts the headless worker and is intended for Railway or another host.
 
-## 4. Deploy the always-on worker to Wispbyte
-
-1. In the Wispbyte client, create a Python server and choose a Python 3.12 image if the panel offers a version choice.
-2. Open **Files** and upload the project files and folders. Include `workers/`, `config/`, `features/`, `runtime/`, `storage/`, `assets/`, `bot_app_config.txt`, and `requirements.txt`. Do not upload `.env` or put secrets in source files.
-3. In **Startup**, set the startup command to `python -m workers.wispbyte`. Add `requirements.txt` as the dependency file or enter the packages from it in Wispbyte's Python packages field if the panel requires that.
-4. In **Startup → Environment variables**, add every setting from your local `.env`: `DISCORD_BOT_TOKEN`, `ADMIN_USER_ID`, `ALLOWED_GUILD_ID`, `BOT_CONTROL_ID`, `BOT_ENCRYPTION_KEY`, all Cloudflare D1/R2 settings, and optional `GEMINI_API_KEY`, `VC_AI_MODEL`, and `VC_AI_VOICE` if you use those features. Keep the same values as the desktop panel setup.
-5. Save, open **Console**, and press **Start**. Check the logs for a successful Discord connection.
-6. Stop/disconnect the bot in the desktop panel after Wispbyte connects. Only one process should use this Discord token at a time, or events may be handled twice.
-
-Once started, leave the Wispbyte server running for the worker to stay online. If the worker reports configuration or connection errors, check the startup logs and environment variable spelling. No public web port is needed for this Discord worker.
-
-## Railway alternative
+## 4. Deploy the always-on worker to Railway
 
 1. Push the project to a private GitHub repository.
 2. Create a Railway project from that repository. Railway builds the included `Dockerfile`.
@@ -253,7 +242,7 @@ Railway starts `python -m workers.railway`. The worker checks for saved settings
 ## Security
 
 - Never share or commit `.env`, Discord tokens, Cloudflare API tokens, R2 keys, or Fernet keys. `.env` is ignored by Git and Docker. `.env.example` should contain placeholders only.
-- Some copies of this project had live-looking credentials in `.env.example`. Treat any real values that were shared or published as exposed: revoke or rotate them in Discord and Cloudflare, then update your private `.env` and hosting variables. Editing a file does not revoke its old credentials.
+- Some copies of this project had live-looking credentials in `.env.example`. Treat any real values that were shared or published as exposed: revoke or rotate them in Discord and Cloudflare, then update your private `.env` and Railway variables. Editing a file does not revoke its old credentials.
 - Do not change the Fernet key after saving data unless you have a migration plan. Backups contain server and member data; store them securely.
 - Give the bot only the Discord permissions your enabled features need. Discord role hierarchy can prevent moderation and voice actions even when permissions are enabled.
 
@@ -266,7 +255,7 @@ config/                   Shared app configuration and .env loading
 features/                 Chat, tickets, voice, birthday, anti-spam, and UI modules
 runtime/                  Discord events, slash commands, and feature logic
 storage/                  Cloudflare D1 and R2 data access
-workers/                  Shared worker and Wispbyte/Railway entry points
+workers/                  Shared worker and Railway entry point
 cloudflare/               Wrangler config, D1 schema, and storage commands
 assets/                   Logo and other app assets
 docs/                     Banner and documentation assets
@@ -281,8 +270,8 @@ Dockerfile                Railway worker image setup
 | The app says a setting is missing | Make sure `.env` exists and all required values above are filled in. Restart the app after editing it. |
 | `ADMIN_USER_ID` or `ALLOWED_GUILD_ID` is invalid | Use a numeric Discord user or server ID. Enable Developer Mode to copy IDs. |
 | D1 or R2 connection fails | Check the account ID, database ID, API token permissions, R2 endpoint, bucket name, and R2 keys. |
-| Hosted worker cannot decrypt data | `BOT_ENCRYPTION_KEY` and `BOT_CONTROL_ID` must exactly match the desktop values. |
-| Hosted worker does not show new settings | Check the shared D1/R2 resources and control ID, wait for a sync, and run only one bot process. |
+| Railway cannot decrypt data | `BOT_ENCRYPTION_KEY` and `BOT_CONTROL_ID` must exactly match the desktop values. |
+| Railway does not show new settings | Check the shared D1/R2 resources and control ID, wait for a sync, and keep one replica. |
 | A ticket cannot be opened | Add and save at least one ticket staff member in the Tickets tab. |
 | Voice or moderation actions fail | Check Discord permissions, enabled intents, bot role position, and channel access. |
 | Messages or actions happen twice | Stop one process. Keep either the desktop bot or the Railway worker connected, not both. |

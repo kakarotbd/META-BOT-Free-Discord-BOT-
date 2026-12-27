@@ -32,7 +32,7 @@ HELP_PAGES = [
     ]),
     ("ADMIN SETUP & SYNC", "The desktop panel configures features; the hosted worker keeps the shared bot online.", [
         ("Configure", "Connect the desktop control panel, choose a server, open the relevant settings tab, and save. Discord permissions and role hierarchy may limit which actions the bot can perform."),
-        ("Hosting", "Run one persistent worker on Wispbyte or Railway. Saved configuration and leveling data are shared through Cloudflare and normally synchronize within about 10 seconds."),
+        ("Hosting", "Run one persistent Railway worker. Saved configuration and leveling data are shared through Cloudflare and normally synchronize within about 10 seconds."),
         ("Need help?", "If a feature is unavailable, contact a server admin. They can check the channel configuration, role permissions, bot permissions, and hosted worker status."),
     ]),
 ]
