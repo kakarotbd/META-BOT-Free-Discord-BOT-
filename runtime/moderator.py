@@ -296,7 +296,7 @@ class ModeratorBot:
         Used by the GUI's "Apply to all existing members" button. `progress_callback`,
         if given, is called as progress_callback(done, total) after each member is
         processed so the caller (e.g. a Tk progress bar) can show a live percentage.
-        Returns (updated_count, total_count, added_count, removed_count, skipped_count).
+        Returns (updated_count, processed_count, added_count, removed_count, skipped_count).
         """
         guild = self.bot.get_guild(int(guild_id))
         if not guild:
@@ -324,8 +324,6 @@ class ModeratorBot:
         try:
             members = guild.fetch_members(limit=None)
             async for member in members:
-                if member.bot:
-                    continue
                 processed += 1
                 missing = [role for role in add_roles if role not in member.roles]
                 obsolete = [role for role in remove_roles if role in member.roles]
