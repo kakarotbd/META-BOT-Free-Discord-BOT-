@@ -236,6 +236,9 @@ class ModeratorBot:
         if not role_ids:
             return
         roles = [member.guild.get_role(int(rid)) for rid in role_ids if str(rid).isdigit()]
+        missing_role_ids = [str(rid) for rid in role_ids if str(rid).isdigit() and member.guild.get_role(int(rid)) is None]
+        if missing_role_ids:
+            self.log(f"Auto Role configuration has deleted/unknown role ID(s) in {member.guild.name}: {', '.join(missing_role_ids)}")
         blocked = [role for role in roles if role and not self.role_is_manageable(member.guild, role)]
         if blocked:
             self.log(self.unmanageable_role_message(member.guild, blocked))
@@ -246,7 +249,7 @@ class ModeratorBot:
         try:
             await member.add_roles(*missing, reason="Default role on join")
             self.log(f"Applied default role(s) to {member} in {member.guild.name}.")
-        except (discord.Forbidden, discord.HTTPException) as exc:
+        except (discord.Forbidden, discord.HTTPException, discord.ClientException) as exc:
             self.log(f"Could not add default role(s) to {member}: {exc}")
 
     async def verify_guild_member(self, guild_id, user_id):
@@ -311,28 +314,43 @@ class ModeratorBot:
         blocked_ids = {role.id for role in blocked}
         add_roles = [role for role in requested_add if role.id not in blocked_ids]
         remove_roles = [role for role in requested_remove if role.id not in blocked_ids]
-        await guild.chunk(cache=True)
-        members = [member for member in guild.members if not member.bot]
-        total = len(members)
+        # Fetch the full member list from Discord instead of relying on the
+        # gateway cache. The cache may be empty/incomplete when the privileged
+        # Members intent was enabled after startup, which made bulk apply look
+        # like it completed while applying nothing.
+        total = int(guild.member_count or 0)
         updated = added = removed = skipped = 0
-        for index, member in enumerate(members, start=1):
-            missing = [role for role in add_roles if role not in member.roles]
-            obsolete = [role for role in remove_roles if role in member.roles]
-            if missing or obsolete:
-                try:
-                    if missing:
-                        await member.add_roles(*missing, reason="Auto Roles bulk apply"); added += len(missing)
-                    if obsolete:
-                        await member.remove_roles(*obsolete, reason="Auto Roles bulk removal"); removed += len(obsolete)
-                    updated += 1
-                except discord.Forbidden as exc:
-                    skipped += 1
-                    self.log(f"Could not reconcile Auto Roles for {member}: Discord denied the update ({exc.code}).")
-                except discord.HTTPException as exc:
-                    skipped += 1
-                    self.log(f"Could not reconcile Auto Roles for {member}: {exc}")
-                await asyncio.sleep(0.35)
-            if progress_callback: progress_callback(index, total)
+        processed = 0
+        try:
+            members = guild.fetch_members(limit=None)
+            async for member in members:
+                if member.bot:
+                    continue
+                processed += 1
+                missing = [role for role in add_roles if role not in member.roles]
+                obsolete = [role for role in remove_roles if role in member.roles]
+                if missing or obsolete:
+                    try:
+                        if missing:
+                            await member.add_roles(*missing, reason="Auto Roles bulk apply")
+                            added += len(missing)
+                        if obsolete:
+                            await member.remove_roles(*obsolete, reason="Auto Roles bulk removal")
+                            removed += len(obsolete)
+                        updated += 1
+                    except discord.Forbidden as exc:
+                        skipped += 1
+                        self.log(f"Could not reconcile Auto Roles for {member}: Discord denied the update ({exc.code}).")
+                    except discord.HTTPException as exc:
+                        skipped += 1
+                        self.log(f"Could not reconcile Auto Roles for {member}: {exc}")
+                    await asyncio.sleep(0.35)
+                if progress_callback:
+                    progress_callback(min(processed, total) if total else processed, total or processed)
+        except (discord.Forbidden, discord.HTTPException, discord.ClientException) as exc:
+            raise RuntimeError(f"Could not fetch the server member list from Discord: {exc}. Check that Server Members Intent is enabled in the Developer Portal and for the bot.") from exc
+        if progress_callback:
+            progress_callback(total or processed, total or processed)
         return updated, total, added, removed, skipped
 
     async def award_xp(self, guild, config, member, xp, cooldown_seconds, source, fallback_channel=None):
@@ -1166,11 +1184,15 @@ class ModeratorBot:
         @bot.event
         async def on_member_join(member):
             self.log(f"Member join event received: {member} ({member.id}) in {member.guild.name}; bot={member.bot}")
+            # Do role assignment first so a greeting configuration or delivery
+            # error cannot prevent the member's saved Auto Roles from applying.
+            if not member.bot:
+                await self.apply_default_roles(member)
             # Welcome is sent for every joining member, including bot accounts.
-            await self.send_member_greeting(member, "welcome")
-            if member.bot:
-                return
-            await self.apply_default_roles(member)
+            try:
+                await self.send_member_greeting(member, "welcome")
+            except Exception as exc:
+                self.log(f"Could not send welcome greeting for {member}: {exc}")
         @bot.event
         async def on_member_remove(member):
             await self.send_member_greeting(member, "goodbye")
